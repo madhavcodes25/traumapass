@@ -1,0 +1,2558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TraumaPass — Find the Right Emergency Hospital</title>
+  <meta name="description" content="Simple emergency triage, capability-based hospital routing, and printable ER handoff pass for road crash victims. Road Safety Hackathon 2027 PoC." />
+
+  <!-- Inter + JetBrains Mono (graceful system fallbacks when offline) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- qrcode.js via CDN (graceful text fallback when offline) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+
+  <style>
+    :root {
+      --bg: #F6F4EF;
+      --surface: #FFFFFF;
+      --surface-soft: #EFECE5;
+      --border: #DDD8CE;
+      --border-strong: #B9B2A4;
+      --ink: #181C23;
+      --ink-2: #4A505A;
+      --ink-3: #6C727D;
+
+      --teal: #0F6E6E;
+      --teal-dark: #0A5353;
+      --teal-soft: #EAF4F4;
+      --teal-line: #9CC7C7;
+
+      --crimson: #C81E1E;
+      --crimson-soft: #FCEFEF;
+      --crimson-line: #E7B1B1;
+
+      --amber: #8A5300;
+      --amber-soft: #FBF3E2;
+      --amber-line: #E0C68D;
+
+      --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --max-w: 980px;
+      --radius: 10px;
+      --radius-sm: 7px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 15px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input { font-family: inherit; font-size: inherit; color: inherit; }
+    button:focus-visible, input:focus-visible, a:focus-visible, tr:focus-visible {
+      outline: 2.5px solid var(--teal);
+      outline-offset: 2px;
+    }
+
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .hidden { display: none !important; }
+
+    /* ---- Top Bar ---- */
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 900;
+    }
+    .topbar-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0 16px;
+      min-height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--ink);
+      min-height: 48px;
+    }
+    .brand-mark {
+      width: 32px;
+      height: 32px;
+      border-radius: 7px;
+      background: var(--ink);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .brand-name {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .clock {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--ink-3);
+      white-space: nowrap;
+    }
+
+    /* ---- Buttons ---- */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 48px;
+      padding: 0 18px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.12s ease, border-color 0.12s ease;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { background: var(--surface-soft); border-color: var(--ink-2); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--teal);
+      border-color: var(--teal);
+      color: #FFFFFF;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--teal-dark); border-color: var(--teal-dark); }
+    .btn-lg { min-height: 54px; padding: 0 24px; font-size: 15px; }
+    .btn-dark { background: var(--ink); border-color: var(--ink); color: #FFFFFF; }
+    .btn-dark:hover:not(:disabled) { background: #2A303B; border-color: #2A303B; }
+    .btn-demo {
+      min-height: 40px;
+      padding: 0 14px;
+      font-size: 13px;
+      border-color: var(--crimson-line);
+      background: var(--crimson-soft);
+      color: var(--crimson);
+    }
+    .btn-demo:hover { background: var(--crimson); border-color: var(--crimson); color: #FFFFFF; }
+    .btn-soft {
+      min-height: 44px;
+      padding: 0 14px;
+      font-size: 13px;
+      background: var(--surface-soft);
+      border-color: var(--border);
+    }
+    .btn-link {
+      border: none;
+      background: transparent;
+      color: var(--teal);
+      font-weight: 600;
+      font-size: 13px;
+      min-height: 44px;
+      padding: 0 8px;
+      cursor: pointer;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    /* ---- Main Shell & 3-Step Bar ---- */
+    .shell {
+      width: 100%;
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 18px 16px 28px;
+      flex: 1 0 auto;
+    }
+
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 22px;
+    }
+    .step-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 52px;
+      padding: 8px 14px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--ink-2);
+      font-size: 14px;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+      transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+    .step-btn:hover { background: #E7E3DA; color: var(--ink); }
+    .step-btn[aria-selected="true"] {
+      background: var(--surface);
+      border-color: var(--ink);
+      color: var(--ink);
+      box-shadow: 0 1px 0 var(--ink);
+    }
+    .step-badge {
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      display: grid;
+      place-items: center;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      flex-shrink: 0;
+      background: #DED9CE;
+      color: var(--ink-2);
+    }
+    .step-btn[aria-selected="true"] .step-badge {
+      background: var(--ink);
+      color: #FFFFFF;
+    }
+    .step-btn.is-done .step-badge {
+      background: var(--teal);
+      color: #FFFFFF;
+    }
+    .step-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* ---- Typography & Cards ---- */
+    .panel { display: none; }
+    .panel.is-active { display: block; }
+
+    .page-intro { margin-bottom: 18px; }
+    .page-intro h1 {
+      margin: 0 0 4px;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+    .page-intro p {
+      margin: 0;
+      color: var(--ink-2);
+      font-size: 15px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+    }
+
+    .label-sm {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-3);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin: 0 0 10px;
+    }
+
+    /* Badges */
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--ink-2);
+    }
+    .pill-teal { background: var(--teal-soft); border-color: var(--teal-line); color: var(--teal); }
+    .pill-crimson { background: var(--crimson-soft); border-color: var(--crimson-line); color: var(--crimson); }
+    .pill-amber { background: var(--amber-soft); border-color: var(--amber-line); color: var(--amber); }
+
+    /* ---- Step 1: Plain-language injury cards ---- */
+    .injury-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .injury-card {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-height: 82px;
+      padding: 14px 16px;
+      border-radius: var(--radius);
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 0.12s ease, background-color 0.12s ease;
+    }
+    .injury-card:hover { border-color: var(--border-strong); background: #FCFBF8; }
+    .injury-card[aria-pressed="true"] {
+      border-width: 2px;
+      border-color: var(--crimson);
+      background: #FBE8E8;
+      box-shadow: inset 4px 0 0 var(--crimson);
+    }
+    .injury-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 9px;
+      background: var(--surface-soft);
+      color: var(--ink);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .injury-card[aria-pressed="true"] .injury-icon {
+      background: var(--crimson);
+      color: #FFFFFF;
+    }
+    .injury-copy { flex: 1; min-width: 0; }
+    .injury-name {
+      display: block;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--ink);
+      line-height: 1.25;
+    }
+    .injury-card[aria-pressed="true"] .injury-name { color: #7C1111; }
+    .injury-sub {
+      display: block;
+      font-size: 13px;
+      color: var(--ink-2);
+      margin-top: 2px;
+      line-height: 1.3;
+    }
+    .injury-check {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      border: 1.5px solid var(--border-strong);
+      background: var(--surface);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .injury-card[aria-pressed="true"] .injury-check {
+      border-width: 2px;
+      border-color: var(--crimson);
+      background: var(--crimson);
+      color: #FFFFFF;
+      box-shadow: 0 1px 2px rgba(200, 30, 30, 0.25);
+    }
+
+    .step1-bottom {
+      display: grid;
+      grid-template-columns: 0.9fr 1.1fr;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .counter-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .counter-box {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      background: var(--surface);
+    }
+    .counter-btn {
+      width: 52px;
+      height: 50px;
+      border: none;
+      background: var(--surface-soft);
+      font-size: 22px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .counter-btn:hover:not(:disabled) { background: #E3DFD5; }
+    .counter-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+    .counter-val {
+      min-width: 60px;
+      text-align: center;
+      font-family: var(--mono);
+      font-size: 22px;
+      font-weight: 700;
+    }
+    .mci-hint {
+      margin: 10px 0 0;
+      padding: 8px 11px;
+      border-radius: var(--radius-sm);
+      background: var(--crimson-soft);
+      border: 1px solid var(--crimson-line);
+      color: #7C1111;
+      font-size: 13px;
+    }
+
+    .loc-summary {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 2px;
+    }
+    .loc-coords {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--ink-3);
+      margin-bottom: 10px;
+    }
+    .loc-btns {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .note-input {
+      width: 100%;
+      min-height: 46px;
+      padding: 10px 12px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+      font-size: 14px;
+    }
+    .note-input:focus { background: var(--surface); border-color: var(--teal); }
+
+    .cta-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      padding-top: 4px;
+    }
+    .cta-hint {
+      font-size: 13.5px;
+      color: var(--ink-2);
+    }
+
+    /* ---- Notice Banners ---- */
+    .notice {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 12px 15px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      font-size: 13.5px;
+      margin-bottom: 14px;
+    }
+    .notice-amber { background: var(--amber-soft); border-color: var(--amber-line); color: #5C3700; }
+    .notice-crimson { background: var(--crimson-soft); border-color: var(--crimson-line); color: #6E1111; }
+
+    /* ---- Step 2: Hero Recommendation + Map ---- */
+    .route-layout {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      gap: 16px;
+      align-items: stretch;
+      margin-bottom: 16px;
+    }
+
+    .hero-card {
+      background: var(--surface);
+      border: 1.5px solid var(--teal);
+      border-radius: var(--radius);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .hero-card.is-warn { border-color: var(--amber); }
+    .hero-card.is-danger { border-color: var(--crimson); }
+
+    .hero-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .hero-name {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+    .hero-tier {
+      font-size: 13px;
+      color: var(--ink-3);
+      margin-top: 3px;
+    }
+
+    .hero-eta-strip {
+      display: flex;
+      align-items: baseline;
+      gap: 16px;
+      padding: 12px 14px;
+      background: var(--teal-soft);
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--teal-line);
+    }
+    .hero-card.is-warn .hero-eta-strip { background: var(--amber-soft); border-color: var(--amber-line); }
+    .hero-card.is-danger .hero-eta-strip { background: var(--crimson-soft); border-color: var(--crimson-line); }
+
+    .hero-eta-num {
+      font-family: var(--mono);
+      font-size: 28px;
+      font-weight: 700;
+      line-height: 1;
+      color: var(--ink);
+    }
+    .hero-eta-meta {
+      font-size: 13.5px;
+      color: var(--ink-2);
+    }
+
+    .hero-why {
+      margin: 0;
+      font-size: 14.5px;
+      line-height: 1.5;
+      color: var(--ink);
+    }
+
+    .hero-caps {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .hero-simple-lines {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-top: 2px;
+    }
+    .hero-ready-line {
+      margin: 0;
+      font-size: 14.5px;
+      font-weight: 600;
+      color: var(--teal);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .hero-card.is-warn .hero-ready-line { color: var(--amber); }
+    .hero-card.is-danger .hero-ready-line { color: var(--crimson); }
+    .hero-call-link {
+      align-self: flex-start;
+      border: none;
+      background: transparent;
+      padding: 4px 0;
+      min-height: 36px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-2);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      cursor: pointer;
+    }
+    .hero-call-link:hover { color: var(--ink); }
+
+    .hero-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .hero-actions .btn-primary { flex: 1; }
+
+    /* ---- Map Card ---- */
+    .map-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .map-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-soft);
+      flex-wrap: wrap;
+    }
+    .map-title {
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .map-mode-badge {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      color: var(--ink-2);
+    }
+    .map-stage {
+      position: relative;
+      width: 100%;
+      height: 360px;
+      background: #EFECE5;
+    }
+    #corridorCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+      touch-action: none;
+    }
+    #corridorCanvas:active { cursor: grabbing; }
+
+    .map-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      border-top: 1px solid var(--border);
+      background: var(--bg);
+      flex-wrap: wrap;
+    }
+    .legend {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      font-size: 12px;
+      color: var(--ink-2);
+      flex-wrap: wrap;
+    }
+    .legend span { display: inline-flex; align-items: center; gap: 5px; }
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      display: inline-block;
+      border: 1.5px solid #FFFFFF;
+      box-shadow: 0 0 0 1px rgba(24,28,35,0.35);
+    }
+    .map-btns { display: flex; gap: 6px; }
+    .mini-btn {
+      min-height: 36px;
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .mini-btn:hover { background: var(--surface-soft); }
+
+    /* ---- Collapsed Compare Toggle & Table ---- */
+    .compare-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .compare-toggle {
+      width: 100%;
+      min-height: 54px;
+      padding: 12px 18px;
+      border: none;
+      background: var(--surface);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      cursor: pointer;
+      text-align: left;
+    }
+    .compare-toggle:hover { background: #FAF9F5; }
+    .compare-toggle-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .compare-toggle-sub {
+      font-size: 12.5px;
+      color: var(--ink-3);
+      display: block;
+      font-weight: 400;
+    }
+    .chevron {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink-2);
+      transition: transform 0.16s ease;
+    }
+    .compare-toggle[aria-expanded="true"] .chevron { transform: rotate(180deg); }
+
+    .compare-body { border-top: 1px solid var(--border); }
+    .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    table.comp-table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 680px;
+      font-size: 13px;
+    }
+    table.comp-table th {
+      text-align: left;
+      padding: 10px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-3);
+      background: var(--surface-soft);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    table.comp-table td {
+      padding: 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    table.comp-table tr:last-child td { border-bottom: none; }
+    table.comp-table tbody tr { cursor: pointer; }
+    table.comp-table tbody tr:hover { background: #FAF8F4; }
+    table.comp-table tbody tr.is-sel { background: var(--teal-soft); }
+    table.comp-table tbody tr.is-sel-warn { background: var(--amber-soft); }
+    table.comp-table tbody tr.is-sel-bad { background: var(--crimson-soft); }
+    .yes-t { color: var(--teal); font-weight: 700; }
+    .ltd-t { color: var(--amber); font-weight: 700; }
+    .no-t { color: var(--crimson); font-weight: 600; }
+
+    /* ---- Step 3: Clean Handoff Pass ---- */
+    .pass-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .pass-actions-group { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .pass-sheet {
+      background: var(--surface);
+      border: 1.5px solid var(--ink);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .pass-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding: 18px 20px;
+      border-bottom: 1.5px solid var(--ink);
+      background: var(--surface);
+    }
+    .pass-top.is-p1 { border-top: 6px solid var(--crimson); }
+    .pass-top.is-p2 { border-top: 6px solid var(--amber); }
+
+    .pass-id {
+      font-family: var(--mono);
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      margin-top: 2px;
+    }
+    .pass-time {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--ink-3);
+      margin-top: 2px;
+    }
+
+    .pass-grid {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr;
+    }
+    .pass-left { border-right: 1px solid var(--border); }
+    .pass-block {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    .pass-block:last-child { border-bottom: none; }
+
+    .summary-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    .kv-k { font-size: 11.5px; color: var(--ink-3); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+    .kv-v { font-size: 14px; font-weight: 700; margin-top: 2px; word-break: break-word; }
+
+    .dest-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .dest-name { margin: 0; font-size: 19px; font-weight: 700; }
+    .dest-meta { font-size: 13px; color: var(--ink-2); margin-top: 2px; }
+    .dest-eta {
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--teal-soft);
+      border: 1px solid var(--teal-line);
+      text-align: right;
+    }
+    .dest-eta strong { font-family: var(--mono); font-size: 20px; display: block; line-height: 1.1; }
+    .dest-eta span { font-size: 12px; color: var(--ink-2); }
+
+    .checklist { display: flex; flex-direction: column; gap: 7px; }
+    .chk-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 46px;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+      cursor: pointer;
+      font-size: 13.5px;
+    }
+    .chk-row input { width: 18px; height: 18px; accent-color: var(--teal); flex-shrink: 0; }
+    .chk-row.is-on { background: var(--teal-soft); border-color: var(--teal-line); }
+
+    .pass-right {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      background: #FAF9F6;
+    }
+    .qr-box {
+      padding: 20px;
+      background: #FFFFFF;
+      border: 1.5px solid var(--ink);
+      border-radius: 8px;
+      min-width: 214px;
+      min-height: 214px;
+      display: grid;
+      place-items: center;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .qr-box img, .qr-box canvas {
+      display: block !important;
+      width: 170px !important;
+      height: 170px !important;
+    }
+    .qr-note {
+      text-align: center;
+      font-size: 12px;
+      color: var(--ink-2);
+      margin: 8px 0 0;
+    }
+    .payload-pre {
+      width: 100%;
+      margin: 8px 0 0;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      font-family: var(--mono);
+      font-size: 11px;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 150px;
+    }
+
+    .good-sam {
+      padding: 13px 20px;
+      border-top: 1px solid var(--ink);
+      background: var(--surface-soft);
+      font-size: 12.5px;
+      color: var(--ink);
+      line-height: 1.45;
+    }
+
+    /* ---- Compact Footer ---- */
+    .footer {
+      width: 100%;
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 4px 16px calc(36px + env(safe-area-inset-bottom, 0px));
+      flex-shrink: 0;
+    }
+    .footer-note {
+      border-top: 1px solid var(--border);
+      padding: 14px 0 6px;
+      font-size: 12px;
+      color: var(--ink-3);
+      line-height: 1.55;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px 16px;
+      flex-wrap: wrap;
+    }
+    .footer-note strong { color: var(--ink-2); }
+    .call-badge {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--crimson);
+      white-space: nowrap;
+    }
+
+    /* ---- Toast ---- */
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%) translateY(14px);
+      background: var(--ink);
+      color: #FFFFFF;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.16s ease, transform 0.16s ease;
+      z-index: 2000;
+      max-width: calc(100vw - 32px);
+      text-align: center;
+    }
+    .toast.is-on { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* ---- Responsive ---- */
+    @media (max-width: 820px) {
+      .route-layout,
+      .pass-grid,
+      .step1-bottom { grid-template-columns: 1fr; }
+      .pass-left { border-right: none; border-bottom: 1px solid var(--border); }
+      .map-stage { height: 310px; }
+    }
+    @media (max-width: 600px) {
+      .injury-grid { grid-template-columns: 1fr; }
+      .summary-3 { grid-template-columns: 1fr 1fr; }
+      .clock { display: none; }
+      .step-btn { padding: 8px 10px; font-size: 12.5px; gap: 6px; }
+      .step-badge { width: 22px; height: 22px; font-size: 11px; }
+      .mini-btn { min-height: 44px; padding: 0 12px; }
+      .page-intro h1 { font-size: 21px; }
+    }
+
+    /* ---- Print ---- */
+    @media print {
+      @page { size: A4 portrait; margin: 12mm; }
+      html, body {
+        display: block !important;
+        min-height: auto !important;
+        background: #FFFFFF !important;
+        color: #000000 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .topbar, .steps, .pass-actions, .payload-toggle-wrap, .footer, .toast, #panel-1, #panel-2 {
+        display: none !important;
+      }
+      .shell { padding: 0; max-width: 100%; }
+      #panel-3 { display: block !important; }
+      .pass-sheet {
+        border: 2px solid #000000;
+        border-radius: 0;
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      .pass-top.is-p1 { border-top: 6px solid #C81E1E !important; }
+      .pass-top.is-p2 { border-top: 6px solid #8A5300 !important; }
+      .pass-grid { grid-template-columns: 1.45fr 1fr !important; }
+      .pass-left { border-right: 1px solid #000000 !important; border-bottom: none !important; }
+      .qr-box {
+        padding: 18px !important;
+        min-width: 204px !important;
+        min-height: 204px !important;
+        border: 1.5px solid #000000 !important;
+        background: #FFFFFF !important;
+      }
+      .qr-box img, .qr-box canvas {
+        width: 168px !important;
+        height: 168px !important;
+      }
+      .dest-eta, .chk-row, .pass-right, .good-sam { background: #FFFFFF !important; }
+    }
+  </style>
+</head>
+<body>
+  <!-- ================= TOP BAR ================= -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#step1" id="brandHome" aria-label="TraumaPass Home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <rect x="6.2" y="1.5" width="3.6" height="13" rx="0.6" fill="#FFFFFF" />
+            <rect x="1.5" y="6.2" width="13" height="3.6" rx="0.6" fill="#FFFFFF" />
+          </svg>
+        </span>
+        <span class="brand-name">TraumaPass</span>
+      </a>
+
+      <div class="topbar-actions">
+        <span class="clock" id="liveClock">--:-- IST</span>
+        <button type="button" class="btn btn-demo" id="loadDemoBtn">Load Rural Demo</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <!-- ================= 3-STEP BAR ================= -->
+    <nav class="steps" role="tablist" aria-label="Steps">
+      <button type="button" class="step-btn" role="tab" id="tab-1" aria-selected="true" aria-controls="panel-1" data-step="1">
+        <span class="step-badge">1</span>
+        <span class="step-text">What happened?</span>
+      </button>
+      <button type="button" class="step-btn" role="tab" id="tab-2" aria-selected="false" aria-controls="panel-2" data-step="2">
+        <span class="step-badge">2</span>
+        <span class="step-text">Best Hospital</span>
+      </button>
+      <button type="button" class="step-btn" role="tab" id="tab-3" aria-selected="false" aria-controls="panel-3" data-step="3">
+        <span class="step-badge">3</span>
+        <span class="step-text">ER Pass</span>
+      </button>
+    </nav>
+
+    <!-- ================= STEP 1: WHAT HAPPENED? ================= -->
+    <section id="panel-1" class="panel is-active" role="tabpanel" aria-labelledby="tab-1">
+      <div class="page-intro">
+        <h1>What do you see?</h1>
+        <p>Tap every injury you notice. We’ll skip clinics that can’t treat it and guide you to the right hospital.</p>
+      </div>
+
+      <div class="injury-grid" id="injuryGrid" role="group" aria-label="Observed injuries">
+        <!-- Rendered by JS -->
+      </div>
+
+      <div class="step1-bottom">
+        <div class="card">
+          <div class="label-sm">How many people are hurt?</div>
+          <div class="counter-row">
+            <span style="font-size:14px;color:var(--ink-2);" id="victimHelper">1 person injured</span>
+            <div class="counter-box" role="group" aria-label="Number of injured victims">
+              <button type="button" class="counter-btn" id="victimMinus" aria-label="Fewer victims">&minus;</button>
+              <span class="counter-val" id="victimVal">1</span>
+              <button type="button" class="counter-btn" id="victimPlus" aria-label="More victims">+</button>
+            </div>
+          </div>
+          <p style="margin:12px 0 0;font-size:13px;color:var(--ink-3);line-height:1.4;">
+            Count everyone who may need hospital care, including passengers.
+          </p>
+          <p class="mci-hint hidden" id="mciHint">
+            <strong>Multiple victims:</strong> We’ll prefer larger hospitals with enough ICU beds and blood ready.
+          </p>
+        </div>
+
+        <div class="card">
+          <div class="label-sm">Crash location</div>
+          <div class="loc-summary" id="locLabel">NH-48 near Manor Phata, Palghar</div>
+          <div class="loc-coords" id="locCoords">19.7328° N, 72.9042° E · sample location</div>
+          <div class="loc-btns">
+            <button type="button" class="btn btn-soft" id="gpsBtn">Use my GPS</button>
+            <button type="button" class="btn btn-soft" id="sampleBtn">Use NH-48 sample</button>
+          </div>
+          <label class="label-sm" for="noteInput" style="margin-bottom:6px;">Landmark (optional)</label>
+          <input type="text" id="noteInput" class="note-input" maxlength="110" placeholder="e.g., Northbound lane near toll plaza, white car" />
+        </div>
+      </div>
+
+      <div class="cta-bar">
+        <span class="cta-hint" id="step1Hint">Not sure? Tap what looks most urgent, or continue to see nearby hospitals.</span>
+        <button type="button" class="btn btn-primary btn-lg" id="findHospitalBtn">Find Best Hospital &rarr;</button>
+      </div>
+    </section>
+
+    <!-- ================= STEP 2: BEST HOSPITAL ================= -->
+    <section id="panel-2" class="panel" role="tabpanel" aria-labelledby="tab-2">
+      <div id="routeNotice"></div>
+
+      <div class="route-layout">
+        <!-- Hero Recommendation Card -->
+        <div class="hero-card" id="heroCard">
+          <div>
+            <div class="hero-top-row">
+              <span class="pill pill-teal" id="heroBadge">Recommended hospital</span>
+              <button type="button" class="btn-link" id="backStep1Btn" style="min-height:36px;">Edit injuries</button>
+            </div>
+            <h2 class="hero-name" id="heroName">--</h2>
+            <div class="hero-tier" id="heroTier">--</div>
+          </div>
+
+          <div class="hero-eta-strip">
+            <span class="hero-eta-num" id="heroEta">--</span>
+            <span class="hero-eta-meta" id="heroDist">--</span>
+          </div>
+
+          <p class="hero-why" id="heroWhy">--</p>
+
+          <div class="hero-simple-lines">
+            <p class="hero-ready-line" id="heroReadyLine">Has ICU, CT scan &amp; blood bank</p>
+            <button type="button" class="hero-call-link" id="heroCallLink">Call mock ER</button>
+          </div>
+
+          <div class="hero-actions">
+            <button type="button" class="btn btn-primary btn-lg" id="openPassBtn">Open ER Pass &rarr;</button>
+          </div>
+        </div>
+
+        <!-- Direct Offline HTML5 Canvas Corridor Map -->
+        <div class="map-card">
+          <div class="map-head">
+            <span class="map-title">
+              NH-48 Corridor Map
+              <span class="map-mode-badge">Offline</span>
+            </span>
+            <span style="font-size:12px;color:var(--ink-3);">Drag red pin to test another spot</span>
+          </div>
+
+          <div class="map-stage" id="mapStage">
+            <canvas id="corridorCanvas" aria-label="Interactive offline NH-48 corridor map showing highway line, draggable crash pin, and numbered hospital pins"></canvas>
+          </div>
+
+          <div class="map-foot">
+            <div class="legend">
+              <span><i class="dot" style="background:#C81E1E;"></i>Crash</span>
+              <span><i class="dot" style="background:#0F6E6E;"></i>Full match</span>
+              <span><i class="dot" style="background:#8A5300;"></i>Partial</span>
+              <span><i class="dot" style="background:#6B7280;"></i>Basic clinic</span>
+            </div>
+            <div class="map-btns">
+              <button type="button" class="mini-btn" id="zoomResetBtn">Zoom / Reset</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Collapsed Technical Comparison Toggle -->
+      <div class="compare-card">
+        <button type="button" class="compare-toggle" id="compareToggleBtn" aria-expanded="false" aria-controls="compareBody">
+          <span>
+            <span class="compare-toggle-title">Compare all 5 hospitals</span>
+            <span class="compare-toggle-sub">See ICU, CT, blood bank details and why closer clinics were skipped</span>
+          </span>
+          <span class="chevron" aria-hidden="true">&#9660;</span>
+        </button>
+        <div id="compareBody" class="compare-body hidden">
+          <div class="table-scroll">
+            <table class="comp-table">
+              <thead>
+                <tr>
+                  <th>Rank</th>
+                  <th>Hospital</th>
+                  <th>Distance / ETA</th>
+                  <th>ICU</th>
+                  <th>CT Scan</th>
+                  <th>Blood</th>
+                  <th>Neuro / Burns</th>
+                  <th>Why ranked here</th>
+                </tr>
+              </thead>
+              <tbody id="compareTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= STEP 3: ER PASS ================= -->
+    <section id="panel-3" class="panel" role="tabpanel" aria-labelledby="tab-3">
+      <div class="pass-actions">
+        <div class="pass-actions-group">
+          <button type="button" class="btn btn-dark" id="printBtn">Print Pass</button>
+          <button type="button" class="btn" id="copyBtn">Copy Summary</button>
+          <button type="button" class="btn" id="downloadBtn">Download JSON</button>
+        </div>
+        <div class="pass-actions-group">
+          <button type="button" class="btn btn-soft" id="backStep2Btn">&larr; Change Hospital</button>
+          <button type="button" class="btn btn-soft" id="resetBtn">Start Over</button>
+        </div>
+      </div>
+
+      <article class="pass-sheet" aria-label="ER Pre-Arrival Handoff Pass">
+        <header class="pass-top" id="passTop">
+          <div>
+            <div class="label-sm" style="margin:0;">TraumaPass · ER Pre-Arrival Pass (Mock PoC)</div>
+            <div class="pass-id" id="passId">TP-261219-0000</div>
+            <div class="pass-time" id="passTime">--</div>
+          </div>
+          <span class="pill" id="passUrgency">Unassessed</span>
+        </header>
+
+        <div class="pass-grid">
+          <div class="pass-left">
+            <div class="pass-block">
+              <div class="summary-3">
+                <div>
+                  <div class="kv-k">Victims</div>
+                  <div class="kv-v mono" id="passVictims">1</div>
+                </div>
+                <div>
+                  <div class="kv-k">Crash GPS</div>
+                  <div class="kv-v mono" id="passGps" style="font-size:12.5px;">--</div>
+                </div>
+                <div>
+                  <div class="kv-k">Landmark</div>
+                  <div class="kv-v" id="passNote" style="font-weight:500;">None added</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="pass-block">
+              <div class="label-sm">Injuries Reported</div>
+              <div class="hero-caps" id="passInjuries"></div>
+            </div>
+
+            <div class="pass-block">
+              <div class="label-sm">Heading To</div>
+              <div class="dest-row">
+                <div>
+                  <h3 class="dest-name" id="passDestName">--</h3>
+                  <div class="dest-meta" id="passDestMeta">--</div>
+                </div>
+                <div class="dest-eta" id="passEtaBox">
+                  <strong id="passEta">--</strong>
+                  <span id="passDist">--</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="pass-block">
+              <div class="label-sm" style="display:flex;justify-content:space-between;">
+                <span>ER Readiness Checklist</span>
+                <span class="mono" id="chkCount">0/0 ready</span>
+              </div>
+              <div class="checklist" id="passChecklist"></div>
+            </div>
+          </div>
+
+          <aside class="pass-right">
+            <div style="text-align:center;">
+              <div class="label-sm" style="margin-bottom:10px;">Scan at ER Triage Desk</div>
+              <div class="qr-box" id="qrBox" aria-label="QR code with handoff summary"></div>
+              <p class="qr-note" id="qrNote">Generated locally on this device</p>
+            </div>
+
+            <div class="payload-toggle-wrap" style="width:100%;">
+              <button type="button" class="btn btn-soft" style="width:100%;" id="payloadBtn" aria-expanded="false">View QR data</button>
+              <pre class="payload-pre hidden" id="payloadPre"></pre>
+            </div>
+          </aside>
+        </div>
+
+        <footer class="good-sam">
+          <strong>Good Samaritan Protection:</strong> People who help road crash victims in good faith—calling for help, giving basic aid, or taking victims to a hospital—are protected from unnecessary legal harassment or civil/criminal liability. Hospitals are expected to start emergency care without asking the helper for money or personal details. No bystander name or ID is stored on this pass.
+        </footer>
+      </article>
+    </section>
+  </main>
+
+  <!-- ================= COMPACT FOOTER ================= -->
+  <footer class="footer">
+    <div class="footer-note">
+      <span>
+        <strong>PoC Data Note:</strong> Uses mock NH-48 hospital data, estimated ETAs, and local-only QR codes. Real deployment needs live hospital APIs, offline SMS queues, and field testing for weak signal or GPS drift.
+      </span>
+      <span class="call-badge">Real emergency? Call 112 / 108</span>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // DATA (Mock NH-48 Manor–Palghar–Vasai Corridor)
+      // ============================================================
+
+      const FALLBACK_LOC = {
+        lat: 19.7328,
+        lng: 72.9042,
+        label: 'NH-48 near Manor Phata, Palghar',
+        source: 'sample'
+      };
+
+      const INJURIES = [
+        {
+          id: 'unconscious',
+          name: 'Unconscious',
+          sub: 'Not waking up or breathing strangely',
+          critical: true,
+          needs: ['icu', 'ct'],
+          prep: 'Airway kit and ICU ventilator bed ready',
+          icon: '<circle cx="12" cy="8" r="3.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M5 19c0-3.3 3.1-6 7-6s7 2.7 7 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>'
+        },
+        {
+          id: 'bleeding',
+          name: 'Heavy Bleeding',
+          sub: 'Blood won’t stop soaking through',
+          critical: true,
+          needs: ['blood', 'or'],
+          prep: 'O-negative blood crossmatch & fluid team ready',
+          icon: '<path d="M12 3.5c0 0-6 6.8-6 11a6 6 0 0 0 12 0c0-4.2-6-11-6-11Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/>'
+        },
+        {
+          id: 'head',
+          name: 'Head Injury',
+          sub: 'Hit head, confused, or vomiting',
+          critical: true,
+          needs: ['ct', 'icu', 'neuro'],
+          prep: 'CT scanner cleared & neurosurgery on standby',
+          icon: '<path d="M12 3a7 7 0 0 0-5 11.9V18a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2v-3.1A7 7 0 0 0 12 3Z" stroke="currentColor" stroke-width="2" fill="none"/><path d="M9.5 9.5h5M12 7v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'
+        },
+        {
+          id: 'trapped',
+          name: 'Trapped',
+          sub: 'Pinned inside or crushed by vehicle',
+          critical: false,
+          needs: ['or', 'blood'],
+          prep: 'Trauma surgeon & operating theatre alerted',
+          icon: '<rect x="3.5" y="10" width="17" height="7" rx="1.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M6.5 10l1.8-4h7.4l1.8 4" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/><circle cx="7.5" cy="17.5" r="2" fill="currentColor"/><circle cx="16.5" cy="17.5" r="2" fill="currentColor"/>'
+        },
+        {
+          id: 'burns',
+          name: 'Burns',
+          sub: 'Fire, fuel, or chemical burn',
+          critical: false,
+          needs: ['burns', 'icu', 'blood'],
+          prep: 'Burns dressing cart & warm saline prepared',
+          icon: '<path d="M12 3c2.5 3 5.5 5.6 5.5 10a5.5 5.5 0 0 1-11 0c0-2.3 1-4.3 2.5-6 0 2 1 3 2 3 0-3 1-5 1-7Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/>'
+        }
+      ];
+
+      const CAP_NAME = {
+        icu: 'ICU',
+        ct: 'CT Scan',
+        blood: 'Blood Bank',
+        or: 'Trauma OT',
+        neuro: 'Neurosurgery',
+        burns: 'Burns Unit'
+      };
+
+      const FACILITIES = [
+        {
+          id: 'PHC-MNR',
+          name: 'Manor Rural Primary Health Centre',
+          shortName: 'Manor PHC',
+          tier: 'Basic Village Clinic (PHC)',
+          levelRank: 1,
+          lat: 19.7396,
+          lng: 72.9098,
+          icuBeds: 0,
+          phone: '+91 2525 000-101 (Mock)',
+          caps: { icu: 'no', ct: 'no', blood: 'no', or: 'no', neuro: 'no', burns: 'no' }
+        },
+        {
+          id: 'CHC-KSA',
+          name: 'Kasa Block Community Health Centre',
+          shortName: 'Kasa CHC',
+          tier: 'Rural Health Centre (CHC)',
+          levelRank: 2,
+          lat: 19.8115,
+          lng: 72.9278,
+          icuBeds: 0,
+          phone: '+91 2525 000-102 (Mock)',
+          caps: { icu: 'no', ct: 'no', blood: 'no', or: 'ltd', neuro: 'no', burns: 'no' }
+        },
+        {
+          id: 'SDH-DHN',
+          name: 'Dahanu Sub-District Hospital',
+          shortName: 'Dahanu SDH',
+          tier: 'Sub-District Hospital',
+          levelRank: 3,
+          lat: 19.9735,
+          lng: 72.7345,
+          icuBeds: 2,
+          phone: '+91 2528 000-204 (Mock)',
+          caps: { icu: 'ltd', ct: 'no', blood: 'ltd', or: 'yes', neuro: 'no', burns: 'no' }
+        },
+        {
+          id: 'DTC-PLG',
+          name: 'Palghar District Trauma Centre',
+          shortName: 'Palghar L2',
+          tier: 'Level-2 Trauma Centre',
+          levelRank: 4,
+          lat: 19.6967,
+          lng: 72.7654,
+          icuBeds: 8,
+          phone: '+91 2525 000-308 (Mock)',
+          caps: { icu: 'yes', ct: 'yes', blood: 'yes', or: 'yes', neuro: 'no', burns: 'no' }
+        },
+        {
+          id: 'ATC-VSR',
+          name: 'Vasai-Virar Apex Trauma Centre',
+          shortName: 'Vasai-Virar L1',
+          tier: 'Level-1 Trauma Centre',
+          levelRank: 5,
+          lat: 19.4564,
+          lng: 72.8124,
+          icuBeds: 24,
+          phone: '+91 250 000-911 (Mock)',
+          caps: { icu: 'yes', ct: 'yes', blood: 'yes', or: 'yes', neuro: 'yes', burns: 'yes' }
+        }
+      ];
+
+      // Simplified real-world geometry for offline Canvas corridor fallback
+      const NH48_POLY = [
+        [20.03, 72.935],
+        [19.93, 72.942],
+        [19.86, 72.936],
+        [19.8115, 72.9278],
+        [19.7328, 72.9042],
+        [19.64, 72.885],
+        [19.55, 72.862],
+        [19.4564, 72.8124],
+        [19.38, 72.825]
+      ];
+      const SPUR_PALGHAR = [[19.7328, 72.9042], [19.718, 72.835], [19.6967, 72.7654]];
+      const SPUR_DAHANU = [[19.93, 72.942], [19.955, 72.835], [19.9735, 72.7345]];
+      const COAST_POLY = [
+        [20.05, 72.64],
+        [19.96, 72.665],
+        [19.86, 72.675],
+        [19.75, 72.695],
+        [19.64, 72.715],
+        [19.54, 72.735],
+        [19.44, 72.755],
+        [19.36, 72.76]
+      ];
+
+      // ============================================================
+      // STATE
+      // ============================================================
+
+      const state = {
+        step: 1,
+        injuries: new Set(),
+        victims: 1,
+        loc: { ...FALLBACK_LOC },
+        note: '',
+        selectedId: null,
+        manualOverride: false,
+        compareOpen: false,
+        checklist: {},
+        passNonce: String(Math.floor(1000 + Math.random() * 9000)),
+        passTime: new Date(),
+        ranked: [],
+        outsideCorridor: false
+      };
+
+      // Map state (pure offline HTML5 Canvas corridor map)
+      let canvasView = 'all'; // 'all' | 'route'
+      let canvasLayout = null;
+      let draggingPin = false;
+      let toastTimer = null;
+
+      // ============================================================
+      // HELPERS
+      // ============================================================
+
+      function haversineKm(aLat, aLng, bLat, bLng) {
+        const R = 6371;
+        const dLat = ((bLat - aLat) * Math.PI) / 180;
+        const dLng = ((bLng - aLng) * Math.PI) / 180;
+        const s =
+          Math.sin(dLat / 2) ** 2 +
+          Math.cos((aLat * Math.PI) / 180) * Math.cos((bLat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+        return R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+      }
+
+      function estimateRoad(airKm) {
+        const roadKm = Number(Math.max(0.8, airKm * 1.28).toFixed(1));
+        const speed = roadKm < 6 ? 32 : roadKm < 22 ? 44 : 52;
+        const etaMin = Math.max(4, Math.round((roadKm / speed) * 60 + 3));
+        return { roadKm, etaMin };
+      }
+
+      function formatCoord(lat, lng) {
+        return `${Math.abs(lat).toFixed(4)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lng).toFixed(4)}° ${lng >= 0 ? 'E' : 'W'}`;
+      }
+
+      function victimText(n) { return n >= 6 ? '6+' : String(n); }
+
+      function getRequiredCaps() {
+        const s = new Set();
+        state.injuries.forEach((id) => {
+          const d = INJURIES.find((x) => x.id === id);
+          if (d) d.needs.forEach((c) => s.add(c));
+        });
+        return Array.from(s);
+      }
+
+      function getUrgency() {
+        if (state.injuries.size === 0) return { label: 'General Check', code: 'UNASSESSED', cls: 'pill', topCls: '' };
+        const hasCrit = INJURIES.some((i) => state.injuries.has(i.id) && i.critical);
+        if (hasCrit || state.victims >= 3) {
+          return { label: 'Urgent — Call Ahead', code: 'P1', cls: 'pill pill-crimson', topCls: 'is-p1' };
+        }
+        return { label: 'Needs Trauma Care', code: 'P2', cls: 'pill pill-amber', topCls: 'is-p2' };
+      }
+
+      function passIdStr() {
+        const d = state.passTime;
+        const p = (n) => String(n).padStart(2, '0');
+        return `TP-${String(d.getFullYear()).slice(-2)}${p(d.getMonth() + 1)}${p(d.getDate())}-${state.passNonce}`;
+      }
+
+      function fmtIST(date, withDate) {
+        try {
+          const opts = withDate
+            ? { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }
+            : { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false };
+          return new Intl.DateTimeFormat('en-IN', opts).format(date) + ' IST';
+        } catch (_) {
+          return date.toTimeString().slice(0, 5);
+        }
+      }
+
+      function toast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.add('is-on');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('is-on'), 2800);
+      }
+
+      // ============================================================
+      // RANKING (Capability match first, distance second)
+      // ============================================================
+
+      function computeRankings() {
+        const reqs = getRequiredCaps();
+        const isMCI = state.victims >= 3;
+        state.outsideCorridor = haversineKm(state.loc.lat, state.loc.lng, FALLBACK_LOC.lat, FALLBACK_LOC.lng) > 120;
+
+        const list = FACILITIES.map((f) => {
+          const air = haversineKm(state.loc.lat, state.loc.lng, f.lat, f.lng);
+          const { roadKm, etaMin } = estimateRoad(air);
+          const missing = reqs.filter((c) => f.caps[c] === 'no').map((c) => CAP_NAME[c]);
+          const limited = reqs.filter((c) => f.caps[c] === 'ltd').map((c) => CAP_NAME[c]);
+
+          let status = 'full';
+          let order = 0;
+          if (reqs.length === 0) {
+            status = f.levelRank >= 4 ? 'full' : f.levelRank === 3 ? 'partial' : 'ineligible';
+            order = 0;
+          } else if (missing.length === 0 && limited.length === 0) {
+            status = 'full';
+            order = 0;
+          } else if (missing.length === 0) {
+            status = 'partial';
+            order = 1;
+          } else if (f.levelRank >= 3 && missing.length < reqs.length) {
+            status = 'partial';
+            order = 2;
+          } else {
+            status = 'ineligible';
+            order = 3;
+          }
+
+          return { ...f, roadKm, etaMin, missing, limited, status, order, mciLow: isMCI && f.icuBeds < 6 };
+        });
+
+        list.sort((a, b) => {
+          if (reqs.length > 0) {
+            if (a.order !== b.order) return a.order - b.order;
+            if (a.missing.length !== b.missing.length) return a.missing.length - b.missing.length;
+            if (isMCI && a.mciLow !== b.mciLow) return a.mciLow ? 1 : -1;
+            if (a.limited.length !== b.limited.length) return a.limited.length - b.limited.length;
+          }
+          return a.roadKm - b.roadKm;
+        });
+
+        const nearest = [...list].sort((a, b) => a.roadKm - b.roadKm)[0];
+
+        list.forEach((f, idx) => {
+          f.rank = idx + 1;
+          if (reqs.length === 0) {
+            f.shortWhy = idx === 0 ? 'Closest hospital from your location.' : `${f.roadKm} km away · ${f.tier}`;
+            f.heroWhy = `No injuries were selected yet, so this is simply the closest facility (${f.roadKm} km). If someone is badly hurt, tap "Edit injuries" so we can match specialists.`;
+            return;
+          }
+
+          if (f.status === 'full') {
+            const skipped = list.filter((x) => x.roadKm < f.roadKm - 0.5 && x.status !== 'full');
+            if (idx === 0) {
+              if (skipped.length > 0) {
+                const names = skipped
+                  .sort((a, b) => a.roadKm - b.roadKm)
+                  .slice(0, 2)
+                  .map((s) => s.shortName)
+                  .join(' & ');
+                f.heroWhy = `${names} were skipped because they can’t treat all of these injuries safely.`;
+                f.shortWhy = `Best match — all ${reqs.length} needs ready (+${(f.roadKm - nearest.roadKm).toFixed(1)} km past ${nearest.shortName}).`;
+              } else {
+                f.heroWhy = `${f.shortName} is the closest hospital ready to treat these injuries.`;
+                f.shortWhy = 'Best match — closest hospital with all needs ready.';
+              }
+            } else {
+              f.heroWhy = `${f.shortName} can treat this crash, but it’s ${(f.roadKm - list[0].roadKm).toFixed(1)} km further than ${list[0].shortName}.`;
+              f.shortWhy = `All needs ready, but +${(f.roadKm - list[0].roadKm).toFixed(1)} km further than #1.`;
+            }
+          } else {
+            const gaps = [];
+            if (f.missing.length) gaps.push(`no ${f.missing.join(', ')}`);
+            if (f.limited.length) gaps.push(`limited ${f.limited.join(', ')}`);
+            if (f.mciLow) gaps.push(`only ${f.icuBeds} ICU beds`);
+            const gapTxt = gaps.join('; ');
+            f.shortWhy = f.roadKm < list[0].roadKm - 0.5
+              ? `Closer, but skipped — ${gapTxt}.`
+              : `Lower rank — ${gapTxt}.`;
+            f.heroWhy = `Warning: ${f.shortName} may not have everything needed (${gapTxt}). Consider switching back to ${list[0].shortName} if safe.`;
+          }
+        });
+
+        state.ranked = list;
+        if (!state.manualOverride || !list.some((f) => f.id === state.selectedId)) {
+          state.selectedId = list[0].id;
+          state.manualOverride = false;
+        }
+      }
+
+      function selectedFacility() {
+        return state.ranked.find((f) => f.id === state.selectedId) || state.ranked[0];
+      }
+
+      // ============================================================
+      // RENDERING: STEP 1
+      // ============================================================
+
+      function renderStep1() {
+        const grid = document.getElementById('injuryGrid');
+        grid.innerHTML = '';
+
+        INJURIES.forEach((inj) => {
+          const active = state.injuries.has(inj.id);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'injury-card';
+          btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+          btn.innerHTML = `
+            <span class="injury-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24">${inj.icon}</svg>
+            </span>
+            <span class="injury-copy">
+              <span class="injury-name">${inj.name}</span>
+              <span class="injury-sub">${inj.sub}</span>
+            </span>
+            <span class="injury-check" aria-hidden="true">
+              ${active ? '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2.5 7.2L5.5 10.2L11.5 3.6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}
+            </span>
+          `;
+          btn.addEventListener('click', () => {
+            if (state.injuries.has(inj.id)) state.injuries.delete(inj.id);
+            else state.injuries.add(inj.id);
+            state.manualOverride = false;
+            state.passTime = new Date();
+            updateAll();
+          });
+          grid.appendChild(btn);
+        });
+
+        document.getElementById('victimVal').textContent = victimText(state.victims);
+        document.getElementById('victimHelper').textContent =
+          state.victims === 1 ? '1 person injured' : `${victimText(state.victims)} people injured`;
+        document.getElementById('victimMinus').disabled = state.victims <= 1;
+        document.getElementById('victimPlus').disabled = state.victims >= 6;
+        document.getElementById('mciHint').classList.toggle('hidden', state.victims < 3);
+
+        document.getElementById('locLabel').textContent = state.loc.label;
+        const srcTag = state.loc.source === 'gps' ? 'live GPS' : state.loc.source === 'pin' ? 'moved on map' : 'sample location';
+        document.getElementById('locCoords').textContent = `${formatCoord(state.loc.lat, state.loc.lng)} · ${srcTag}`;
+
+        const noteEl = document.getElementById('noteInput');
+        if (noteEl.value !== state.note) noteEl.value = state.note;
+
+        const hint = document.getElementById('step1Hint');
+        const reqs = getRequiredCaps();
+        hint.textContent = reqs.length
+          ? `Matching hospitals with: ${reqs.map((c) => CAP_NAME[c]).join(', ')}.`
+          : 'Not sure? Tap what looks most urgent, or continue to see nearby hospitals.';
+      }
+
+      // ============================================================
+      // RENDERING: STEP 2 (HERO + COLLAPSED TABLE)
+      // ============================================================
+
+      function renderStep2() {
+        const f = selectedFacility();
+        const top = state.ranked[0];
+        const reqs = getRequiredCaps();
+
+        // Notice banners
+        const notices = [];
+        if (state.outsideCorridor) {
+          notices.push(`
+            <div class="notice notice-amber">
+              <span><strong>Outside mock area:</strong> Your GPS is far from the NH-48 sample corridor. Distances shown are real estimates from your spot.</span>
+              <button type="button" class="mini-btn" id="nUseSample">Use NH-48 sample</button>
+            </div>
+          `);
+        }
+        if (state.manualOverride && f.id !== top.id && reqs.length > 0) {
+          notices.push(`
+            <div class="notice ${f.missing.length ? 'notice-crimson' : 'notice-amber'}">
+              <span><strong>Manual choice:</strong> Showing <strong>${f.shortName}</strong> instead of our #1 match (${top.shortName}).</span>
+              <button type="button" class="mini-btn" id="nUseTop">Switch back to #1</button>
+            </div>
+          `);
+        }
+        document.getElementById('routeNotice').innerHTML = notices.join('');
+        const ns = document.getElementById('nUseSample');
+        if (ns) ns.addEventListener('click', useSampleLoc);
+        const nt = document.getElementById('nUseTop');
+        if (nt) nt.addEventListener('click', () => {
+          state.manualOverride = false;
+          state.selectedId = top.id;
+          updateAll();
+          fitMap('route');
+        });
+
+        // Hero Card
+        const heroCard = document.getElementById('heroCard');
+        heroCard.classList.remove('is-warn', 'is-danger');
+        const badge = document.getElementById('heroBadge');
+        if (reqs.length === 0) {
+          badge.className = 'pill';
+          badge.textContent = 'Closest hospital';
+        } else if (state.manualOverride && f.id !== top.id) {
+          badge.className = f.missing.length ? 'pill pill-crimson' : 'pill pill-amber';
+          badge.textContent = `Your choice (#${f.rank})`;
+          heroCard.classList.add(f.missing.length ? 'is-danger' : 'is-warn');
+        } else if (f.status === 'full') {
+          badge.className = 'pill pill-teal';
+          badge.textContent = 'Recommended hospital';
+        } else {
+          badge.className = 'pill pill-amber';
+          badge.textContent = 'Best available nearby';
+          heroCard.classList.add('is-warn');
+        }
+
+        document.getElementById('heroName').textContent = f.name;
+        document.getElementById('heroTier').textContent = f.tier;
+        document.getElementById('heroEta').textContent = `~${f.etaMin} min`;
+        document.getElementById('heroDist').textContent = `${f.roadKm} km road estimate`;
+        document.getElementById('heroWhy').textContent = f.heroWhy;
+
+        // Two calm, plain-English lines instead of capability pill clutter
+        const hasCore = f.caps.icu === 'yes' && f.caps.ct === 'yes' && f.caps.blood === 'yes';
+        const readyEl = document.getElementById('heroReadyLine');
+        if (hasCore) {
+          readyEl.textContent = 'Has ICU, CT scan & blood bank';
+        } else if (f.caps.icu === 'ltd' || f.caps.blood === 'ltd') {
+          readyEl.textContent = 'Limited ICU & blood storage — no CT scan';
+        } else {
+          readyEl.textContent = 'Basic first-aid only — no ICU, CT or blood bank';
+        }
+        const callBtn = document.getElementById('heroCallLink');
+        callBtn.textContent = `Call mock ER · ${f.phone.replace(' (Mock)', '')}`;
+        callBtn.dataset.phone = f.phone;
+
+        // Comparison Table
+        const tbody = document.getElementById('compareTbody');
+        tbody.innerHTML = '';
+        const cell = (v) => v === 'yes' ? '<span class="yes-t">Yes</span>' : v === 'ltd' ? '<span class="ltd-t">Limited</span>' : '<span class="no-t">No</span>';
+
+        state.ranked.forEach((h) => {
+          const tr = document.createElement('tr');
+          if (h.id === f.id) {
+            tr.className = h.missing.length && reqs.length ? 'is-sel-bad' : h.status === 'partial' && reqs.length ? 'is-sel-warn' : 'is-sel';
+          }
+          tr.tabIndex = 0;
+          tr.innerHTML = `
+            <td class="mono" style="font-weight:700;">#${h.rank}</td>
+            <td><strong>${h.name}</strong><br><span style="font-size:12px;color:var(--ink-3);">${h.tier}</span></td>
+            <td class="mono" style="white-space:nowrap;"><strong>${h.roadKm} km</strong><br><span style="font-size:11.5px;color:var(--ink-3);">~${h.etaMin} min</span></td>
+            <td>${cell(h.caps.icu)} <span style="color:var(--ink-3);">(${h.icuBeds})</span></td>
+            <td>${cell(h.caps.ct)}</td>
+            <td>${cell(h.caps.blood)}</td>
+            <td style="font-size:12px;white-space:nowrap;">N: ${cell(h.caps.neuro)}<br>B: ${cell(h.caps.burns)}</td>
+            <td style="font-size:12.5px;max-width:230px;">${h.shortWhy}</td>
+          `;
+          const pick = () => {
+            state.selectedId = h.id;
+            state.manualOverride = h.rank !== 1;
+            updateAll();
+            fitMap('route');
+          };
+          tr.addEventListener('click', pick);
+          tr.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); }
+          });
+          tbody.appendChild(tr);
+        });
+      }
+
+      // ============================================================
+      // OFFLINE HTML5 CANVAS CORRIDOR MAP (Zero external map tiles)
+      // ============================================================
+
+      // Compute clean screen-space offsets so close pins (like Crash & #5 Manor PHC) never touch
+      function computeScreenOffsets(points, minDist) {
+        const offsets = {};
+        points.forEach((p) => { offsets[p.id] = { dx: 0, dy: 0 }; });
+
+        for (let iter = 0; iter < 14; iter++) {
+          for (let i = 0; i < points.length; i++) {
+            for (let j = i + 1; j < points.length; j++) {
+              const a = points[i];
+              const b = points[j];
+              const ax = a.x + offsets[a.id].dx;
+              const ay = a.y + offsets[a.id].dy;
+              const bx = b.x + offsets[b.id].dx;
+              const by = b.y + offsets[b.id].dy;
+              let vx = bx - ax;
+              let vy = by - ay;
+              let d = Math.hypot(vx, vy);
+              if (d < minDist) {
+                if (d < 0.5) { vx = 0.85; vy = -0.52; d = 1; }
+                const push = minDist - d;
+                const ux = vx / d;
+                const uy = vy / d;
+                if (a.fixed && !b.fixed) {
+                  offsets[b.id].dx += ux * push;
+                  offsets[b.id].dy += uy * push;
+                } else if (!a.fixed && b.fixed) {
+                  offsets[a.id].dx -= ux * push;
+                  offsets[a.id].dy -= uy * push;
+                } else {
+                  offsets[a.id].dx -= ux * push * 0.5;
+                  offsets[a.id].dy -= uy * push * 0.5;
+                  offsets[b.id].dx += ux * push * 0.5;
+                  offsets[b.id].dy += uy * push * 0.5;
+                }
+              }
+            }
+          }
+        }
+        return offsets;
+      }
+
+      function getCanvasBounds() {
+        const lats = [state.loc.lat, ...FACILITIES.map((f) => f.lat)];
+        const lngs = [state.loc.lng, ...FACILITIES.map((f) => f.lng)];
+        if (canvasView === 'route') {
+          const sel = selectedFacility();
+          const near = [...state.ranked].sort((a, b) => a.roadKm - b.roadKm)[0];
+          const rLats = [state.loc.lat, sel.lat, near.lat];
+          const rLngs = [state.loc.lng, sel.lng, near.lng];
+          return padBounds(Math.min(...rLats), Math.max(...rLats), Math.min(...rLngs), Math.max(...rLngs), 0.28);
+        }
+        return padBounds(Math.min(...lats, 19.44), Math.max(...lats, 20.0), Math.min(...lngs, 72.68), Math.max(...lngs, 72.97), 0.14);
+      }
+
+      function padBounds(minLat, maxLat, minLng, maxLng, frac) {
+        const dLat = Math.max(0.08, maxLat - minLat);
+        const dLng = Math.max(0.08, maxLng - minLng);
+        return {
+          minLat: minLat - dLat * frac,
+          maxLat: maxLat + dLat * frac,
+          minLng: minLng - dLng * frac,
+          maxLng: maxLng + dLng * frac
+        };
+      }
+
+      function drawCanvasMap() {
+        const canvas = document.getElementById('corridorCanvas');
+        const stage = document.getElementById('mapStage');
+        const w = stage.clientWidth || 460;
+        const h = stage.clientHeight || 360;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const b = getCanvasBounds();
+        // Aspect-preserving projection (cos(19.7 deg) ~ 0.941)
+        const cosLat = Math.cos((19.73 * Math.PI) / 180);
+        const pad = 28;
+        const worldW = (b.maxLng - b.minLng) * cosLat;
+        const worldH = b.maxLat - b.minLat;
+        const scale = Math.min((w - pad * 2) / worldW, (h - pad * 2) / worldH);
+        const ox = (w - worldW * scale) / 2;
+        const oy = (h - worldH * scale) / 2;
+
+        const toXY = (lat, lng) => ({
+          x: ox + (lng - b.minLng) * cosLat * scale,
+          y: oy + (b.maxLat - lat) * scale
+        });
+        const toLL = (x, y) => ({
+          lat: b.maxLat - (y - oy) / scale,
+          lng: b.minLng + (x - ox) / (cosLat * scale)
+        });
+
+        // Background (warm paper land)
+        ctx.fillStyle = '#F2EFE8';
+        ctx.fillRect(0, 0, w, h);
+
+        // Subtle grid
+        ctx.strokeStyle = 'rgba(24, 28, 35, 0.055)';
+        ctx.lineWidth = 1;
+        for (let x = 0; x < w; x += 36) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+        for (let y = 0; y < h; y += 36) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+
+        // Arabian Sea polygon (west edge)
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        COAST_POLY.forEach(([lat, lng]) => {
+          const p = toXY(lat, lng);
+          ctx.lineTo(p.x, p.y);
+        });
+        ctx.lineTo(0, h);
+        ctx.closePath();
+        ctx.fillStyle = '#DFE8EA';
+        ctx.fill();
+        ctx.strokeStyle = '#B8C9CE';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
+
+        // Spur roads
+        const strokePoly = (poly, color, width, dash) => {
+          ctx.save();
+          ctx.beginPath();
+          poly.forEach(([lat, lng], i) => {
+            const p = toXY(lat, lng);
+            if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+          });
+          ctx.strokeStyle = color;
+          ctx.lineWidth = width;
+          ctx.lineJoin = 'round';
+          ctx.lineCap = 'round';
+          if (dash) ctx.setLineDash(dash);
+          ctx.stroke();
+          ctx.restore();
+        };
+
+        strokePoly(SPUR_PALGHAR, '#CFCAC0', 3.5);
+        strokePoly(SPUR_DAHANU, '#CFCAC0', 3.5);
+
+        // NH-48 Highway casing + centerline
+        strokePoly(NH48_POLY, '#B9B2A4', 9);
+        strokePoly(NH48_POLY, '#FFFFFF', 6);
+        strokePoly(NH48_POLY, '#D8C798', 1.5, [6, 5]);
+
+        // NH-48 label
+        const hwMid = toXY(19.63, 72.885);
+        ctx.font = '700 10px "JetBrains Mono", monospace';
+        ctx.fillStyle = '#6C6450';
+        ctx.fillText('NH-48', hwMid.x + 10, hwMid.y + 4);
+
+        // Route lines
+        const sel = selectedFacility();
+        const crashPt = toXY(state.loc.lat, state.loc.lng);
+        const selPt = toXY(sel.lat, sel.lng);
+        const near = [...state.ranked].sort((a, b) => a.roadKm - b.roadKm)[0];
+
+        if (near && near.id !== sel.id && state.injuries.size > 0) {
+          strokePoly([[state.loc.lat, state.loc.lng], [near.lat, near.lng]], '#7D828C', 2, [4, 5]);
+        }
+
+        const routeColor = sel.missing.length && state.injuries.size ? '#C81E1E' : sel.status === 'partial' && state.injuries.size ? '#8A5300' : '#0F6E6E';
+        // Crisp white halo under thicker dashed polyline so the route to #1 stands out immediately
+        strokePoly([[state.loc.lat, state.loc.lng], [sel.lat, sel.lng]], 'rgba(255,255,255,0.92)', 9);
+        strokePoly(
+          [[state.loc.lat, state.loc.lng], [sel.lat, sel.lng]],
+          routeColor,
+          5,
+          [11, 7]
+        );
+
+        // Collision-offset facility pins
+        const minSep = w < 420 ? 50 : 48;
+        const rawPts = [{ id: '__CRASH__', x: crashPt.x, y: crashPt.y, fixed: true }];
+        state.ranked.forEach((f) => {
+          const p = toXY(f.lat, f.lng);
+          rawPts.push({ id: f.id, x: p.x, y: p.y, fixed: false });
+        });
+        const offs = computeScreenOffsets(rawPts, minSep);
+
+        const drawnPins = [];
+        const compactLabels = w < 430;
+
+        // Draw leader lines + facility pins + non-overlapping labels
+        state.ranked.forEach((f) => {
+          const base = toXY(f.lat, f.lng);
+          const o = offs[f.id];
+          let px = Math.max(22, Math.min(w - 22, base.x + o.dx));
+          let py = Math.max(20, Math.min(h - 20, base.y + o.dy));
+          const isSel = f.id === sel.id;
+
+          // Keep #4 / #5 pins safely clear of the CRASH pill below the red pin
+          if (Math.hypot(px - crashPt.x, py - (crashPt.y + 24)) < 36) {
+            py = Math.max(20, py - 24);
+          }
+
+          if (Math.hypot(px - base.x, py - base.y) > 6) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(base.x, base.y);
+            ctx.lineTo(px, py);
+            ctx.strokeStyle = '#6C727D';
+            ctx.lineWidth = 1.25;
+            ctx.setLineDash([2, 3]);
+            ctx.stroke();
+            ctx.restore();
+            ctx.fillStyle = '#6C727D';
+            ctx.beginPath();
+            ctx.arc(base.x, base.y, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          const fill = f.status === 'full' ? '#0F6E6E' : f.status === 'partial' ? '#8A5300' : '#6B7280';
+          const bw = isSel ? 34 : 30;
+          const bh = isSel ? 26 : 23;
+
+          ctx.fillStyle = fill;
+          roundRect(ctx, px - bw / 2, py - bh / 2, bw, bh, 5);
+          ctx.fill();
+          ctx.lineWidth = isSel ? 2.5 : 1.75;
+          ctx.strokeStyle = isSel ? '#181C23' : '#FFFFFF';
+          ctx.stroke();
+
+          ctx.font = '700 11px "JetBrains Mono", monospace';
+          ctx.fillStyle = '#FFFFFF';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('#' + f.rank, px, py + 0.5);
+
+          // Smart side placement: coastal west facilities label LEFT, NH-48 east facilities label RIGHT
+          const labelOnLeft = f.lng < 72.80;
+          const labelNudgeY = f.id === 'PHC-MNR' ? 4 : f.id === 'CHC-KSA' ? -10 : 0;
+          ctx.font = isSel ? '700 11.5px Inter, sans-serif' : '600 11px Inter, sans-serif';
+          const shortLbl = f.shortName.replace(' Primary', '').replace(' Trauma', '');
+          const txt = compactLabels ? shortLbl : `${f.shortName} (${f.roadKm} km)`;
+          const tw = ctx.measureText(txt).width;
+
+          let lx = labelOnLeft ? px - bw / 2 - 7 - tw : px + bw / 2 + 7;
+          let ly = py + labelNudgeY;
+
+          // If a right-side label would clip the edge, tuck cleanly below/above the pin without touching CRASH
+          if (!labelOnLeft && lx + tw > w - 8) {
+            lx = Math.max(8, Math.min(w - tw - 8, px - tw / 2));
+            ly = f.id === 'CHC-KSA' ? py - bh / 2 - 12 : py + bh / 2 + 12;
+          } else if (labelOnLeft && lx < 8) {
+            lx = Math.max(8, Math.min(w - tw - 8, px - tw / 2));
+            ly = py - bh / 2 - 12;
+          }
+          ly = Math.max(14, Math.min(h - 14, ly));
+
+          ctx.fillStyle = 'rgba(255,255,255,0.94)';
+          roundRect(ctx, lx - 4, ly - 9, tw + 8, 17, 3);
+          ctx.fill();
+          ctx.textAlign = 'left';
+          ctx.fillStyle = isSel ? '#181C23' : '#3C424B';
+          ctx.fillText(txt, lx, ly);
+
+          drawnPins.push({ id: f.id, x: px, y: py, r: 22, rank: f.rank });
+        });
+
+        // Draw Crash pin on top
+        ctx.beginPath();
+        ctx.arc(crashPt.x, crashPt.y, 14, 0, Math.PI * 2);
+        ctx.fillStyle = '#C81E1E';
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(crashPt.x, crashPt.y, 15.5, 0, Math.PI * 2);
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#181C23';
+        ctx.stroke();
+
+        ctx.font = '700 11px "JetBrains Mono", monospace';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('X', crashPt.x, crashPt.y + 0.5);
+
+        // Crash pill label tucked safely below-left
+        ctx.font = '700 10px "JetBrains Mono", monospace';
+        const cTxt = 'CRASH';
+        const cw = ctx.measureText(cTxt).width;
+        const cx = Math.max(6, crashPt.x - cw / 2);
+        const cy = Math.min(h - 14, crashPt.y + 24);
+        ctx.fillStyle = '#181C23';
+        roundRect(ctx, cx - 5, cy - 8, cw + 10, 15, 3);
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(cTxt, cx + cw / 2, cy);
+
+        // Sea label
+        if (canvasView === 'all') {
+          ctx.font = '600 10px Inter, sans-serif';
+          ctx.fillStyle = '#6D858D';
+          ctx.textAlign = 'left';
+          ctx.fillText('ARABIAN SEA', 12, h - 14);
+        }
+
+        canvasLayout = { crashPt, drawnPins, toLL };
+      }
+
+      function roundRect(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      }
+
+      function bindCanvasInteractions() {
+        const canvas = document.getElementById('corridorCanvas');
+        const getPos = (e) => {
+          const rect = canvas.getBoundingClientRect();
+          return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+        };
+
+        canvas.addEventListener('pointerdown', (e) => {
+          if (!canvasLayout) return;
+          const p = getPos(e);
+          // Check crash pin drag
+          if (Math.hypot(p.x - canvasLayout.crashPt.x, p.y - canvasLayout.crashPt.y) <= 24) {
+            draggingPin = true;
+            canvas.setPointerCapture(e.pointerId);
+            return;
+          }
+          // Check hospital pin click
+          for (const pin of canvasLayout.drawnPins) {
+            if (Math.hypot(p.x - pin.x, p.y - pin.y) <= pin.r) {
+              state.selectedId = pin.id;
+              state.manualOverride = pin.rank !== 1;
+              updateAll();
+              return;
+            }
+          }
+        });
+
+        canvas.addEventListener('pointermove', (e) => {
+          if (!draggingPin || !canvasLayout) return;
+          const p = getPos(e);
+          const ll = canvasLayout.toLL(p.x, p.y);
+          state.loc = {
+            lat: Number(Math.max(19.35, Math.min(20.08, ll.lat)).toFixed(5)),
+            lng: Number(Math.max(72.65, Math.min(73.02, ll.lng)).toFixed(5)),
+            label: 'Moved on map',
+            source: 'pin'
+          };
+          state.manualOverride = false;
+          computeRankings();
+          renderStep2();
+          renderStep1();
+          drawCanvasMap();
+        });
+
+        const endDrag = () => {
+          if (!draggingPin) return;
+          draggingPin = false;
+          state.passTime = new Date();
+          toast('Location moved — routes recalculated');
+        };
+        canvas.addEventListener('pointerup', endDrag);
+        canvas.addEventListener('pointercancel', endDrag);
+      }
+
+      function renderMap() {
+        drawCanvasMap();
+      }
+
+      function fitMap(mode) {
+        canvasView = mode || 'all';
+        drawCanvasMap();
+      }
+
+      function toggleZoomReset() {
+        canvasView = canvasView === 'all' ? 'route' : 'all';
+        drawCanvasMap();
+        toast(canvasView === 'route' ? 'Zoomed to selected route' : 'Reset to full NH-48 corridor');
+      }
+
+      // ============================================================
+      // RENDERING: STEP 3 (ER PASS + QR)
+      // ============================================================
+
+      function buildPayload() {
+        const sel = selectedFacility();
+        return {
+          pass: passIdStr(),
+          ts: state.passTime.toISOString(),
+          urgency: getUrgency().code,
+          victims: victimText(state.victims),
+          injuries: Array.from(state.injuries),
+          gps: { lat: Number(state.loc.lat.toFixed(5)), lng: Number(state.loc.lng.toFixed(5)) },
+          note: state.note.trim(),
+          hospital: sel ? { id: sel.id, name: sel.shortName, km: sel.roadKm, etaMin: sel.etaMin } : null,
+          mock: true
+        };
+      }
+
+      function checklistItems() {
+        const list = [{ key: 'bay', text: 'Emergency bay & basic trauma kit ready' }];
+        INJURIES.forEach((i) => {
+          if (state.injuries.has(i.id)) list.push({ key: 'i_' + i.id, text: i.prep });
+        });
+        if (state.victims >= 3) list.push({ key: 'mci', text: `Prepare multiple bays (${victimText(state.victims)} victims)` });
+        list.push({ key: 'desk', text: 'Skip bystander deposit or ID check during emergency care' });
+        return list;
+      }
+
+      function renderStep3() {
+        const sel = selectedFacility();
+        const urg = getUrgency();
+
+        document.getElementById('passId').textContent = passIdStr();
+        document.getElementById('passTime').textContent = fmtIST(state.passTime, true);
+        const top = document.getElementById('passTop');
+        top.className = 'pass-top ' + urg.topCls;
+        const ub = document.getElementById('passUrgency');
+        ub.className = urg.cls;
+        ub.textContent = urg.label;
+
+        document.getElementById('passVictims').textContent = victimText(state.victims);
+        document.getElementById('passGps').textContent = formatCoord(state.loc.lat, state.loc.lng);
+        document.getElementById('passNote').textContent = state.note.trim() || 'None added';
+
+        const injEl = document.getElementById('passInjuries');
+        injEl.innerHTML = state.injuries.size
+          ? INJURIES.filter((i) => state.injuries.has(i.id))
+              .map((i) => `<span class="pill ${i.critical ? 'pill-crimson' : 'pill-amber'}">${i.name}</span>`)
+              .join('')
+          : '<span class="pill">No specific injuries selected</span>';
+
+        document.getElementById('passDestName').textContent = sel.name;
+        document.getElementById('passDestMeta').textContent = `${sel.tier} · ${sel.phone}`;
+        document.getElementById('passEta').textContent = `~${sel.etaMin} min`;
+        document.getElementById('passDist').textContent = `${sel.roadKm} km road est.`;
+
+        // Checklist
+        const items = checklistItems();
+        const cl = document.getElementById('passChecklist');
+        cl.innerHTML = '';
+        const updateCount = () => {
+          const done = items.filter((it) => state.checklist[it.key]).length;
+          document.getElementById('chkCount').textContent = `${done}/${items.length} ready`;
+        };
+        items.forEach((it) => {
+          const checked = Boolean(state.checklist[it.key]);
+          const row = document.createElement('label');
+          row.className = 'chk-row' + (checked ? ' is-on' : '');
+          row.innerHTML = `<input type="checkbox" ${checked ? 'checked' : ''} /><span>${it.text}</span>`;
+          row.querySelector('input').addEventListener('change', (e) => {
+            state.checklist[it.key] = e.target.checked;
+            row.classList.toggle('is-on', e.target.checked);
+            updateCount();
+          });
+          cl.appendChild(row);
+        });
+        updateCount();
+
+        // QR Code
+        const payload = buildPayload();
+        document.getElementById('payloadPre').textContent = JSON.stringify(payload, null, 2);
+        const qrBox = document.getElementById('qrBox');
+        const qrNote = document.getElementById('qrNote');
+        qrBox.innerHTML = '';
+        if (typeof QRCode !== 'undefined') {
+          try {
+            new QRCode(qrBox, {
+              text: JSON.stringify(payload),
+              width: 170,
+              height: 170,
+              colorDark: '#181C23',
+              colorLight: '#FFFFFF',
+              correctLevel: QRCode.CorrectLevel.M
+            });
+            qrNote.textContent = 'Generated locally on this device';
+          } catch (_) {
+            qrBox.innerHTML = '<div class="mono" style="font-size:11px;color:#6C727D;">QR unavailable</div>';
+            qrNote.textContent = 'Tap "View QR data" below';
+          }
+        } else {
+          qrBox.innerHTML = '<div class="mono" style="font-size:11px;text-align:center;color:#6C727D;">QR library offline<br>Tap View QR data</div>';
+          qrNote.textContent = 'Works offline via JSON summary';
+        }
+      }
+
+      // ============================================================
+      // NAVIGATION & ACTIONS
+      // ============================================================
+
+      function goToStep(step) {
+        state.step = step;
+        [1, 2, 3].forEach((n) => {
+          const tab = document.getElementById('tab-' + n);
+          const panel = document.getElementById('panel-' + n);
+          tab.setAttribute('aria-selected', n === step ? 'true' : 'false');
+          tab.classList.toggle('is-done', n < step);
+          panel.classList.toggle('is-active', n === step);
+        });
+
+        if (step === 2) {
+          canvasView = 'all';
+          renderMap();
+          setTimeout(renderMap, 60);
+        } else if (step === 3) {
+          renderStep3();
+        }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      function updateAll() {
+        computeRankings();
+        renderStep1();
+        renderStep2();
+        if (state.step === 2) renderMap();
+        if (state.step === 3) renderStep3();
+      }
+
+      function useSampleLoc() {
+        state.loc = { ...FALLBACK_LOC };
+        state.manualOverride = false;
+        state.passTime = new Date();
+        updateAll();
+        if (state.step === 2) fitMap('all');
+        toast('Using NH-48 sample location');
+      }
+
+      function captureGps() {
+        const btn = document.getElementById('gpsBtn');
+        if (!navigator.geolocation) {
+          useSampleLoc();
+          toast('GPS unavailable — using NH-48 sample');
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = 'Finding location…';
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            btn.disabled = false;
+            btn.textContent = 'Use my GPS';
+            state.loc = {
+              lat: Number(pos.coords.latitude.toFixed(5)),
+              lng: Number(pos.coords.longitude.toFixed(5)),
+              label: 'Your current GPS location',
+              source: 'gps'
+            };
+            state.manualOverride = false;
+            state.passTime = new Date();
+            updateAll();
+            toast('GPS location captured');
+          },
+          () => {
+            btn.disabled = false;
+            btn.textContent = 'Use my GPS';
+            state.loc = { ...FALLBACK_LOC };
+            state.manualOverride = false;
+            updateAll();
+            toast('Could not get GPS — using NH-48 sample');
+          },
+          { enableHighAccuracy: true, timeout: 6000, maximumAge: 15000 }
+        );
+      }
+
+      function loadRuralDemo() {
+        state.injuries = new Set(['unconscious', 'bleeding', 'head']);
+        state.victims = 2;
+        state.loc = { ...FALLBACK_LOC };
+        state.note = 'KM 114 northbound near Manor Phata';
+        state.manualOverride = false;
+        state.checklist = {};
+        state.passNonce = String(Math.floor(1000 + Math.random() * 9000));
+        state.passTime = new Date();
+        updateAll();
+        goToStep(2);
+        toast('Loaded rural NH-48 crash example');
+      }
+
+      function copySummary() {
+        const sel = selectedFacility();
+        const inj = state.injuries.size
+          ? INJURIES.filter((i) => state.injuries.has(i.id)).map((i) => i.name).join(', ')
+          : 'Unassessed';
+        const txt = [
+          `TraumaPass [${passIdStr()}]`,
+          `Victims: ${victimText(state.victims)}`,
+          `Injuries: ${inj}`,
+          `Location: ${state.loc.lat.toFixed(5)}, ${state.loc.lng.toFixed(5)} (${state.note.trim() || state.loc.label})`,
+          `Hospital: ${sel.name} (${sel.roadKm} km, ~${sel.etaMin} min)`,
+          `Time: ${fmtIST(state.passTime, true)}`,
+          `Note: Mock PoC data. Call 112/108 in real emergencies.`
+        ].join('\n');
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).then(() => toast('Summary copied')).catch(() => fallbackCopy(txt));
+        } else {
+          fallbackCopy(txt);
+        }
+      }
+
+      function fallbackCopy(txt) {
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); toast('Summary copied'); }
+        catch (_) { toast('Copy failed — try Download JSON'); }
+        document.body.removeChild(ta);
+      }
+
+      function downloadJson() {
+        const data = buildPayload();
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = data.pass.toLowerCase() + '.json';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        toast('Downloaded ' + a.download);
+      }
+
+      function resetAll() {
+        state.injuries = new Set();
+        state.victims = 1;
+        state.loc = { ...FALLBACK_LOC };
+        state.note = '';
+        state.manualOverride = false;
+        state.checklist = {};
+        state.compareOpen = false;
+        state.passNonce = String(Math.floor(1000 + Math.random() * 9000));
+        state.passTime = new Date();
+        document.getElementById('compareBody').classList.add('hidden');
+        document.getElementById('compareToggleBtn').setAttribute('aria-expanded', 'false');
+        document.getElementById('payloadPre').classList.add('hidden');
+        document.getElementById('payloadBtn').setAttribute('aria-expanded', 'false');
+        document.getElementById('payloadBtn').textContent = 'View QR data';
+        updateAll();
+        goToStep(1);
+        toast('Started a new incident');
+      }
+
+      // ============================================================
+      // WIRE EVENTS
+      // ============================================================
+
+      document.querySelectorAll('.step-btn').forEach((btn) => {
+        btn.addEventListener('click', () => goToStep(Number(btn.dataset.step)));
+      });
+      document.getElementById('brandHome').addEventListener('click', (e) => { e.preventDefault(); goToStep(1); });
+      document.getElementById('loadDemoBtn').addEventListener('click', loadRuralDemo);
+
+      document.getElementById('victimMinus').addEventListener('click', () => {
+        if (state.victims > 1) { state.victims--; updateAll(); }
+      });
+      document.getElementById('victimPlus').addEventListener('click', () => {
+        if (state.victims < 6) { state.victims++; updateAll(); }
+      });
+      document.getElementById('gpsBtn').addEventListener('click', captureGps);
+      document.getElementById('sampleBtn').addEventListener('click', useSampleLoc);
+      document.getElementById('noteInput').addEventListener('input', (e) => { state.note = e.target.value; });
+      document.getElementById('findHospitalBtn').addEventListener('click', () => goToStep(2));
+
+      document.getElementById('backStep1Btn').addEventListener('click', () => goToStep(1));
+      document.getElementById('openPassBtn').addEventListener('click', () => {
+        state.passTime = new Date();
+        goToStep(3);
+      });
+      document.getElementById('heroCallLink').addEventListener('click', (e) => {
+        const phone = e.currentTarget.dataset.phone || '';
+        toast(`Mock ER desk (${phone.replace(' (Mock)', '')}) — call 112 / 108 in real emergencies`);
+      });
+      document.getElementById('zoomResetBtn').addEventListener('click', toggleZoomReset);
+
+      document.getElementById('compareToggleBtn').addEventListener('click', (e) => {
+        state.compareOpen = !state.compareOpen;
+        document.getElementById('compareBody').classList.toggle('hidden', !state.compareOpen);
+        e.currentTarget.setAttribute('aria-expanded', state.compareOpen ? 'true' : 'false');
+      });
+
+      document.getElementById('printBtn').addEventListener('click', () => window.print());
+      document.getElementById('copyBtn').addEventListener('click', copySummary);
+      document.getElementById('downloadBtn').addEventListener('click', downloadJson);
+      document.getElementById('backStep2Btn').addEventListener('click', () => goToStep(2));
+      document.getElementById('resetBtn').addEventListener('click', resetAll);
+
+      document.getElementById('payloadBtn').addEventListener('click', (e) => {
+        const pre = document.getElementById('payloadPre');
+        const show = pre.classList.contains('hidden');
+        pre.classList.toggle('hidden', !show);
+        e.currentTarget.setAttribute('aria-expanded', show ? 'true' : 'false');
+        e.currentTarget.textContent = show ? 'Hide QR data' : 'View QR data';
+      });
+
+      window.addEventListener('resize', () => {
+        if (state.step === 2) drawCanvasMap();
+      });
+
+      bindCanvasInteractions();
+
+      const tickClock = () => { document.getElementById('liveClock').textContent = fmtIST(new Date(), false); };
+      tickClock();
+      setInterval(tickClock, 15000);
+
+      updateAll();
+    })();
+  </script>
+</body>
+</html>
