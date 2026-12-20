@@ -1,0 +1,23 @@
+# macOS & Windows
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+
+# Editors & IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Logs, temp files & archives
+*.log
+*.tmp
+*.bak
+*.zip
+
+# Local env / optional tooling
+.env
+.env.local
+node_modules/
